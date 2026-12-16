@@ -342,9 +342,15 @@ window.MARIA_CONFIG = {
     captionNl: "Geen water nodig.",
     saveButton: "Bewaar je boeket",      // save your bouquet
     saving: "Even geduld…",              // one moment…
+    ready: "Klaar. Tap the button again to save it.",
     saved: "Opgeslagen",                 // saved
+    savedIos: "In the menu, tap “Save Image” to put it in Photos.",
+    savedAndroid: "It's in your Gallery or Google Photos, in the Downloads folder.",
+    savedDesktop: "It's in your Downloads folder.",
     showImage: "Doesn't save? Show the image",
     longPress: "Long-press to save",
+    longPressIos: "Press and hold the bouquet, then tap “Save to Photos”.",
+    longPressAndroid: "Press and hold the bouquet, then tap “Download image”.",
     rightClick: "Right-click the image to save it.",
     close: "Sluiten",                    // close
     exportFileName: "voor-maria-bouquet.png",

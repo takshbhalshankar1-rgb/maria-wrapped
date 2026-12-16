@@ -68,6 +68,7 @@
     if (revealed || assemble.running) return;
     assemble.running = true;
     const done = () => {
+      assemble.running = false;   // without this the PNG pre-render waited forever and saving needed a slow first tap
       revealed = true;
       document.dispatchEvent(new CustomEvent("bouquet:revealed"));
     };
@@ -229,21 +230,33 @@
     const c = MU.cfg.finale;
     const W = 2160, H = 2700, BW = 1760, BH = 2200, BX = (W - BW) / 2, BY = 60;
     const svg = MU.bouquetSVG(Object.assign({ forExport: true, width: BW, height: BH }, counts()));
+    /* Load the SVG with onload (Safari's img.decode() can reject for SVG images), blob URL first,
+       data URL as a fallback. */
+    const load = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("svg load")); im.src = src; });
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    const img = new Image();
-    img.src = url;
-    try { await img.decode(); }
-    catch (e) { img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); await img.decode(); }
+    let img;
+    try { img = await load(url); } catch (e) { img = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)); }
+    try { if (img.decode) await img.decode(); } catch (e) { /* onload already fired; decode is only a hint */ }
     const cv = document.createElement("canvas");
     cv.width = W; cv.height = H;
     const ctx = cv.getContext("2d");
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#0E1546"); bg.addColorStop(1, "#060920");
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(W / 2, 1050, 0, W / 2, 1050, 1250);
-    glow.addColorStop(0, "rgba(255,200,61,.16)"); glow.addColorStop(1, "rgba(255,200,61,0)");
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(img, BX, BY, BW, BH);
+    const paint = () => {
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#0E1546"); bg.addColorStop(1, "#060920");
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const glow = ctx.createRadialGradient(W / 2, 1050, 0, W / 2, 1050, 1250);
+      glow.addColorStop(0, "rgba(255,200,61,.16)"); glow.addColorStop(1, "rgba(255,200,61,0)");
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(img, BX, BY, BW, BH);
+    };
+    // Safari can rasterise an SVG image a moment after onload, so the first draw may come out empty.
+    // Check the middle of the bouquet (the wrapping paper) and redraw until it's really there.
+    const drawn = () => { try { const d = ctx.getImageData(W / 2, BY + BH * 0.62, 1, 1).data; return d[0] + d[1] + d[2] > 200; } catch (e) { return true; } };
+    for (let tries = 0; tries < 8; tries++) {
+      paint();
+      if (drawn()) break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
     URL.revokeObjectURL(url);
     // Fonts, then text drawn on the canvas (so the handwriting never falls back).
     await Promise.all([document.fonts.load("700 40px Caveat"), document.fonts.load("600 40px Inter"), document.fonts.load("500 40px Inter")]);
@@ -271,47 +284,84 @@
     return rendering;
   }
 
-  /* ---------- save: share sheet (phones) → download link → long-press overlay ---------- */
-  const inApp = () => /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|LinkedInApp|Twitter|WhatsApp|GSA\//i.test(navigator.userAgent || "");
+  /* ---------- save: into Photos (iPhone) / Gallery (Android) / Downloads (computer) ----------
+     A web page can't write to the photo library directly. What gets it there:
+     - iPhone/iPad: the share sheet, whose "Save Image" puts it in Photos.
+     - Android: a normal download. Chrome saves it in Downloads, which Gallery and Google Photos show.
+     - In-app browsers (Instagram, Facebook…): the share sheet if they support it, otherwise the
+       picture full-screen with "press and hold to save".
+     Share and download only work straight from a tap, so the PNG is made before she taps (at the
+     countdown). If she's faster than that, the first tap prepares it and the second one saves. */
+  const UA = navigator.userAgent || "";
+  const isIOS = () => /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = () => /Android/i.test(UA);
+  const inApp = () => /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|LinkedInApp|Twitter|WhatsApp|GSA\/|; wv\)/i.test(UA);
+  const canShareFile = () => !!(pngFile && navigator.canShare && navigator.share && navigator.canShare({ files: [pngFile] }));
+  let waiting = false;
   function save() {
     const c = MU.cfg.finale;
-    if (!pngBlob) {                                        // only if the reveal hasn't finished yet
-      statusEl.textContent = c.saving;
-      prerender().then(() => pngBlob && save());
+    if (!pngBlob) {
+      if (waiting) return;
+      waiting = true;
+      say(c.saving);
+      prerender().then(() => {
+        waiting = false;
+        if (!pngBlob) return overlayFallbackText();
+        if (!coarse() && !isIOS()) return save();          // computers: a download doesn't need a fresh tap
+        say(c.ready);
+      });
       return;
     }
-    if (inApp() || MU.cfg.embeds === false) return overlay();   // in-app browsers, and hosts that block downloads
-    if (coarse() && pngFile && navigator.canShare && navigator.canShare({ files: [pngFile] })) {
-      navigator.share({ files: [pngFile], title: c.tag }).then(() => status(true)).catch((e) => { if (!e || e.name !== "AbortError") overlay(); });
-      return;
-    }
+    const share = (hint) => {
+      say(hint || "");
+      navigator.share({ files: [pngFile] })
+        .then(() => status(c.saved + ". " + (hint || "")))
+        .catch((e) => { if (e && e.name === "AbortError") status(hint || ""); else overlay(); });
+    };
+    if (isIOS()) return canShareFile() ? share(c.savedIos) : overlay();
+    if (inApp() || MU.cfg.embeds === false) return canShareFile() ? share("") : overlay();
+    if (download()) return status(c.saved + ". " + (isAndroid() ? c.savedAndroid : coarse() ? "" : c.savedDesktop));
+    return canShareFile() ? share("") : overlay();
+  }
+  function download() {
     try {
       const url = URL.createObjectURL(pngBlob);
-      const a = MU.h("a", { href: url, download: c.exportFileName });
+      const a = MU.h("a", { href: url, download: MU.cfg.finale.exportFileName });
+      if (!("download" in a)) { URL.revokeObjectURL(url); return false; }
       a.style.display = "none";
       document.body.append(a);
       a.click();
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
-      status(true);
-    } catch (e) { overlay(); }
+      return true;
+    } catch (e) { return false; }
   }
-  function status(ok) {
+  function say(text) { statusEl.textContent = text; }
+  function status(text) {
     const c = MU.cfg.finale;
     statusEl.textContent = "";
-    if (ok) statusEl.append(document.createTextNode(c.saved + ". "));
+    if (text) statusEl.append(document.createTextNode(text + " "));
     const more = MU.h("button", { type: "button", class: "linklike", text: c.showImage });
     more.addEventListener("click", overlay);
     statusEl.append(more);
   }
+  function overlayFallbackText() { say(""); }
+  // The full-screen picture uses a data: URL: long-press "Save to Photos" / "Download image" is most
+  // reliable on those (some browsers don't offer it for blob: URLs).
+  let dataUrl = null;
+  const toDataUrl = () => dataUrl ? Promise.resolve(dataUrl) : new Promise((res) => {
+    const r = new FileReader(); r.onload = () => res((dataUrl = r.result)); r.onerror = () => res(null); r.readAsDataURL(pngBlob);
+  });
   function overlay() {
     if (!pngBlob) return;
     const c = MU.cfg.finale;
-    const url = URL.createObjectURL(pngBlob);
+    const blobUrl = URL.createObjectURL(pngBlob);
     const ov = MU.h("div", { class: "png-overlay", role: "dialog", "aria-modal": "true", "aria-label": c.saveButton });
-    const img = MU.h("img", { src: url, alt: MU.bouquetLabel(c.tag), width: 2160, height: 2700 });
+    const img = MU.h("img", { src: dataUrl || blobUrl, alt: MU.bouquetLabel(c.tag), width: 2160, height: 2700, draggable: "true" });
+    if (!dataUrl) toDataUrl().then((d) => { if (d && img.isConnected) img.src = d; });
     const close = MU.h("button", { type: "button", class: "btn btn--kaas", text: c.close });
-    ov.append(img, MU.h("p", { text: coarse() ? c.longPress : c.rightClick }), close);
-    const shut = () => { ov.remove(); URL.revokeObjectURL(url); document.removeEventListener("keydown", esc); saveBtn.focus({ preventScroll: true }); };
+    const tip = isIOS() ? c.longPressIos : isAndroid() ? c.longPressAndroid : coarse() ? c.longPress : c.rightClick;
+    ov.append(img, MU.h("p", { text: tip }), close);
+    const shut = () => { ov.remove(); URL.revokeObjectURL(blobUrl); document.removeEventListener("keydown", esc); saveBtn.focus({ preventScroll: true }); };
     const esc = (e) => { if (e.key === "Escape") shut(); };
     close.addEventListener("click", shut);
     document.addEventListener("keydown", esc);

@@ -145,6 +145,7 @@
     const step = S.order.indexOf(i);
     const st = S.st;
     const y = st.start + (st.end - st.start) * (step / (S.order.length - 1));
+    if (S.setBase) S.setBase(step);   // a chip or record tap may jump several songs at once
     window.scrollTo({ top: Math.round(y) + 1, behavior: "smooth" });
     if (play) { const t = setInterval(() => { if (S.featured === i) { clearInterval(t); select(i); } }, 120); setTimeout(() => clearInterval(t), 2500); }
   }
@@ -198,12 +199,47 @@
     for (let s = 1; s < steps; s++) {
       S.order.forEach((i, r) => tl.to(sleeves[i], Object.assign({ duration: 1, ease: "power2.inOut" }, pose(i, s - r)), s - 1));
     }
+    /* One swipe = one song.
+       Root cause of songs "switching on their own": phone swipes and trackpad flicks keep gliding after
+       the finger lifts, songs are only 75% of a screen apart, and the old snap used that momentum to
+       predict where to land (GSAP's default inertia). One flick carried on through two or three songs.
+       Now each new touch or wheel gesture remembers the song she was looking at when it began (`base`).
+       While that gesture and its glide last, the visible song moves at most one step from it, and the
+       snap lands there. Keys, taps and the scrollbar are not limited (base = null). */
+    const n = steps - 1;
+    let base = null, shown = 0, lastWheel = 0;
+    const clampStep = (x) => base == null ? Math.max(0, Math.min(n, x))
+      : Math.min(Math.min(n, base + 1), Math.max(Math.max(0, base - 1), x));
+    const gestureStart = () => {
+      const y = S.st.scroll();
+      base = y < S.st.start - 4 ? -1 : y > S.st.end + 4 ? n + 1 : shown;   // arriving from above lands on #5, from below on #1
+    };
+    addEventListener("touchstart", gestureStart, { passive: true });
+    addEventListener("wheel", () => { const t = performance.now(); if (t - lastWheel > 350) gestureStart(); lastWheel = t; }, { passive: true });
+    addEventListener("keydown", () => { base = null; });
+    addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") base = null; });
     S.st = ScrollTrigger.create({
-      trigger: sec, start: "top top", end: "+=" + (steps - 1) * 75 + "%",
-      pin: stage, scrub: 0.5, animation: tl,
-      snap: { snapTo: 1 / (steps - 1), duration: { min: 0.2, max: 0.6 }, delay: 0.08, ease: "power2.inOut" },
-      onUpdate: (self) => setFeatured(S.order[Math.round(self.progress * (steps - 1))])
+      trigger: sec, start: "top top", end: "+=" + n * 75 + "%",
+      pin: stage,
+      snap: {
+        snapTo: (value) => {
+          const raw = value * n;
+          let t = Math.round(clampStep(raw));
+          // A small but deliberate swipe (more than 15% of the way) still moves one song.
+          if (base != null && base >= 0 && base <= n && t === base && Math.abs(raw - base) > 0.15) t = clampStep(base + Math.sign(raw - base));
+          return Math.round(t) / n;
+        },
+        inertia: false, directional: false,
+        duration: { min: 0.25, max: 0.7 }, delay: 0.1, ease: "power2.inOut"
+      },
+      onUpdate: (self) => {
+        const c = clampStep(self.progress * n);
+        gsap.to(tl, { progress: c / n, duration: 0.5, ease: "power3.out", overwrite: true });   // was scrub: 0.5
+        shown = Math.round(c);
+        setFeatured(S.order[shown]);
+      }
     });
+    S.setBase = (k) => { base = k; shown = k; };
     // The crate flies in from depth when the chapter arrives.
     gsap.fromTo(MU.qs(".sleeves", sec), { yPercent: 35, z: 300, rotationX: -20, opacity: 0 },
       { yPercent: 0, z: 0, rotationX: 0, opacity: 1, duration: 1.1, ease: "expo.out", scrollTrigger: { trigger: sec, start: "top 65%", toggleActions: "play none none reverse" } });
