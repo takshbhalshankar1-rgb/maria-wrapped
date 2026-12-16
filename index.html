@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="googlebot" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1F3FD6">
+  <meta name="description" content="Maria's, Wrapped. A small private birthday gift.">
+  <meta name="application-name" content="Maria's, Wrapped">
+  <meta property="og:title" content="Maria's, Wrapped">
+  <title>Maria's, Wrapped</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F3FD6'/%3E%3Cpath d='M20 30c-1-10 5-17 12-20 7 3 13 10 12 20-1 8-6 12-12 12s-11-4-12-12z' fill='%23F23A5E'/%3E%3Cpath d='M32 42v14' stroke='%23FFC83D' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/space-grotesk-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/main.css">
+  <script src="config.js" defer></script>
+  <!-- GSAP + ScrollTrigger (js/vendor) load on demand from main.js, once the code is being typed. -->
+  <script src="js/core.js" defer></script>
+  <script src="js/audio.js" defer></script>
+  <script src="js/lock.js" defer></script>
+  <script src="js/intro.js" defer></script>
+  <script src="js/songs.js" defer></script>
+  <script src="js/stats.js" defer></script>
+  <script src="js/films.js" defer></script>
+  <script src="js/game.js" defer></script>
+  <script src="js/calendar.js" defer></script>
+  <script src="js/bouquet.js" defer></script>
+  <script src="js/card.js" defer></script>
+  <script src="js/finale.js" defer></script>
+  <script src="js/story.js" defer></script>
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <!-- Fixed layers: page colour field, film grain, colour wipe, light bloom -->
+  <div class="bg" aria-hidden="true"><div class="bg__layer"></div><div class="bg__layer"></div></div>
+  <div class="wipe" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+  <div class="bloom" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <nav class="progress" aria-label="Chapters" hidden></nav>
+
+  <!-- 0. Lock screen -->
+  <section class="lock" id="lock" aria-labelledby="lock-title">
+    <div class="lock__inner">
+      <h1 class="lock__title display" id="lock-title">Is this it?</h1>
+      <p class="lock__sub"><span><span lang="nl">Voer de code in</span><span class="en" lang="en">enter the code</span></span></p>
+      <div class="lock__dots" aria-hidden="true"></div>
+      <p class="lock__msg" aria-live="assertive"></p>
+      <div class="keypad" role="group" aria-label="Keypad"></div>
+    </div>
+  </section>
+
+  <!-- The story: chapters are built from config.js -->
+  <main class="story" id="story"></main>
+
+
+  <noscript><p class="noscript">This little gift needs JavaScript switched on.</p></noscript>
+</body>
+</html>
