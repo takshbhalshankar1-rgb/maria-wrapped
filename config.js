@@ -352,6 +352,8 @@ window.MARIA_CONFIG = {
     longPressIos: "Press and hold the bouquet, then tap “Save to Photos”.",
     longPressAndroid: "Press and hold the bouquet, then tap “Download image”.",
     rightClick: "Right-click the image to save it.",
+    openInChrome: "Open in Chrome to save it",
+    openInSafari: "Still won't save? Tap the ••• menu and choose “Open in browser”, then tap the button again.",
     close: "Sluiten",                    // close
     exportFileName: "voor-maria-bouquet.png",
     petals: 100,          // petal rain (about 60 are used on slower phones)

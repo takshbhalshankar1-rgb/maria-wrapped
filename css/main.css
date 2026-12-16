@@ -589,6 +589,8 @@ html.rm .film-hint .icon { animation: none; }
 .png-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; align-content: center; gap: 1rem; padding: 1.25rem; background: rgb(6 9 32 / .96); color: #fff; text-align: center; }
 .png-overlay img { width: auto; max-width: 100%; max-height: 72svh; height: auto; border-radius: 10px; box-shadow: var(--shadow-soft); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; pointer-events: auto; }
 .png-overlay p { font-size: var(--fs-body); font-weight: 600; }
+.png-overlay .btn--ghost { background: transparent; color: #fff; border: 1.5px solid rgb(255 255 255 / .7); text-decoration: none; }
+.png-overlay .png-overlay__note { font-size: var(--fs-small); font-weight: 500; opacity: .85; max-width: 34ch; }
 
 /* Decorative layers (blobs, beams, glows, flipping pages) must never widen the page on phones.
    overflow-x: clip clips without creating a scroll container, so pinning keeps working. */

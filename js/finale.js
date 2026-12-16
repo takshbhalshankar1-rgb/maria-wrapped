@@ -276,6 +276,7 @@
     const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
     return blob;
   };
+  MU.bouquetPNGReady = () => !!pngBlob;
   function prerender() {
     if (!rendering) rendering = MU.renderBouquetPNG().then((b) => {
       pngBlob = b;
@@ -331,7 +332,9 @@
       a.style.display = "none";
       document.body.append(a);
       a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+      // Keep the file alive for a minute. Revoking it after 1 s broke the download on Android Chrome:
+      // its download manager is still reading the 5 MB picture at that point, and the download fails.
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000);
       return true;
     } catch (e) { return false; }
   }
@@ -360,7 +363,18 @@
     if (!dataUrl) toDataUrl().then((d) => { if (d && img.isConnected) img.src = d; });
     const close = MU.h("button", { type: "button", class: "btn btn--kaas", text: c.close });
     const tip = isIOS() ? c.longPressIos : isAndroid() ? c.longPressAndroid : coarse() ? c.longPress : c.rightClick;
-    ov.append(img, MU.h("p", { text: tip }), close);
+    ov.append(img, MU.h("p", { text: tip }));
+    // Inside Instagram, Facebook, WhatsApp etc. saving is often blocked altogether. Offer the real browser.
+    if (inApp()) {
+      if (isAndroid()) {
+        const here = location.href.replace(/^https?:\/\//, "").replace(/#.*$/, "");
+        const chrome = MU.h("a", { class: "btn btn--ghost", href: "intent://" + here + "#Intent;scheme=https;package=com.android.chrome;end", text: c.openInChrome });
+        ov.append(chrome);
+      } else {
+        ov.append(MU.h("p", { class: "png-overlay__note", text: c.openInSafari }));
+      }
+    }
+    ov.append(close);
     const shut = () => { ov.remove(); URL.revokeObjectURL(blobUrl); document.removeEventListener("keydown", esc); saveBtn.focus({ preventScroll: true }); };
     const esc = (e) => { if (e.key === "Escape") shut(); };
     close.addEventListener("click", shut);
